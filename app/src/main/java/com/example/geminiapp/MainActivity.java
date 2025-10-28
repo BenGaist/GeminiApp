@@ -5,28 +5,25 @@ import android.view.View;
 import android.widget.*;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
-import android.util.Log; // לוגים
+import android.util.Log;
 
-// ספריית ה‑SDK הרשמית
 import com.google.genai.Client;
 import com.google.genai.types.GenerateContentResponse;
 
 public class MainActivity extends AppCompatActivity {
-    private static final String TAG = "GeminiDemo"; // תג לסינון ב‑Logcat
+    private static final String TAG = "GeminiDemo";
 
     private EditText editPrompt;
     private Button btnSend;
     private ProgressBar progress;
     private TextView txtAnswer;
 
-    // יצירת Client עם המפתח שלנו (מ‑BuildConfig)
     private Client client;
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
-        Log.d(TAG, "onCreate()");
 
         editPrompt = findViewById(R.id.editPrompt);
         btnSend = findViewById(R.id.btnSend);
@@ -39,56 +36,51 @@ public class MainActivity extends AppCompatActivity {
         } else {
             Log.d(TAG, "Loaded GOOGLE_API_KEY (length=" + apiKey.length() + ")");
         }
+
         client = Client.builder().apiKey(apiKey).build();
 
         btnSend.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 Log.d(TAG, "Send button clicked");
-                sendToGemini();
+                generateRandomNerdle();
             }
         });
     }
 
-    private void sendToGemini() {
-        final String prompt = editPrompt.getText().toString().trim();
-        if (prompt.isEmpty()) {
-            editPrompt.setError("הקלידו שאלה");
-            Log.w(TAG, "Empty prompt – showing EditText error");
-            return;
-        }
-        final String shortPrompt = prompt.length() > 80 ? prompt.substring(0, 80) + "…" : prompt;
-        Log.d(TAG, "sendToGemini() prompt=('" + shortPrompt + "') len=" + prompt.length());
-
+    private void generateRandomNerdle() {
         progress.setVisibility(View.VISIBLE);
         btnSend.setEnabled(false);
         txtAnswer.setText("");
 
         final String model = "gemini-2.5-flash";
-        Log.d(TAG, "Starting request to model: " + model);
 
-        // ריצה על Thread רקע כדי לא לחסום את ה‑UI
+        // Fixed prompt to Gemini — you can tune this wording
+        final String nerdlePrompt =
+                "Generate ONE random valid math equation exactly 8 characters long, " +
+                        "like in the game Nerdle. " +
+                        "Use only digits (0–9) and the symbols + - * / =. " +
+                        "The equation must be mathematically correct and balanced. " +
+                        "Example format: 91-34=67 or 56/8+1=8 or 12+34=46. " +
+                        "Return only the equation, with no extra words.";
+
         new Thread(new Runnable() {
             @Override public void run() {
                 long t0 = System.nanoTime();
                 try {
-                    // שליחה למודל (פעולת רשת סינכרונית)
                     GenerateContentResponse response = client.models.generateContent(
-                            model, // שם המודל
-                            prompt,
-                            null   // קונפיגורציה נוספת (לא חובה)
+                            model,
+                            nerdlePrompt,
+                            null
                     );
                     long durMs = (System.nanoTime() - t0) / 1_000_000;
                     final String text = response.text();
-                    Log.d(TAG, "Response received in " + durMs + " ms; text? " + (text != null));
-
-                    final String uiText = (text != null && !text.isEmpty()) ? text : "אין טקסט בתשובה. נסו שוב.";
+                    Log.d(TAG, "Response received in " + durMs + " ms");
 
                     runOnUiThread(new Runnable() {
                         @Override public void run() {
-                            Log.v(TAG, "Updating UI with response (length=" + uiText.length() + ")");
                             progress.setVisibility(View.GONE);
                             btnSend.setEnabled(true);
-                            txtAnswer.setText(uiText);
+                            txtAnswer.setText(text);
                         }
                     });
                 } catch (final Exception e) {
